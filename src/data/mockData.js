@@ -674,7 +674,7 @@ export function getVisitorsDueWelcomeThisWeek() {
     const now = Date.now()
     const sevenDaysMs = 7 * 24 * 60 * 60 * 1000
     return MEMBERS
-        .filter(m => m.member_type === 'Visitante')
+        .filter(m => m.member_type === 'Visitante' && !m.welcome_kit_delivered)
         .map(member => {
             const attendances = getAttendancesByMember(member.id)
                 .slice()
@@ -694,10 +694,21 @@ export function getVisitorsDueWelcomeThisWeek() {
 // bienvenida llevan (1 a 4), con su última asistencia — para el panel del
 // rol Bienvenida ("Nuevos"). Cuenta asistencias de cualquier servicio
 // (Buena Tierra, domingo, jueves), así que cubre niños y adultos por igual.
+// A quien ya se le entregó el kit de bienvenida sale de esas columnas y queda
+// en `done` ("Miembros etapa 1 completa"), cualquiera sea su tipo de miembro.
 export function getVisitorsByCheckCount() {
-    const buckets = { 1: [], 2: [], 3: [], 4: [] }
+    const buckets = { 1: [], 2: [], 3: [], 4: [], done: [] }
     MEMBERS
-        .filter(m => m.member_type === 'Visitante')
+        .filter(m => m.welcome_kit_delivered)
+        .forEach(member => {
+            const lastAttendance = getAttendancesByMember(member.id)
+                .map(a => a.check_in_time)
+                .sort((a, b) => new Date(b) - new Date(a))[0] || null
+            buckets.done.push({ member, lastAttendance })
+        })
+    buckets.done.sort((a, b) => new Date(b.member.welcome_kit_date || 0) - new Date(a.member.welcome_kit_date || 0))
+    MEMBERS
+        .filter(m => m.member_type === 'Visitante' && !m.welcome_kit_delivered)
         .forEach(member => {
             const attendances = getAttendancesByMember(member.id)
                 .slice()
@@ -707,8 +718,17 @@ export function getVisitorsByCheckCount() {
             const lastAttendance = attendances[attendances.length - 1].check_in_time
             buckets[checks].push({ member, checks, lastAttendance })
         })
-    Object.values(buckets).forEach(list => list.sort((a, b) => new Date(b.lastAttendance) - new Date(a.lastAttendance)))
+    ;[1, 2, 3, 4].forEach(n => buckets[n].sort((a, b) => new Date(b.lastAttendance) - new Date(a.lastAttendance)))
     return buckets
+}
+
+// Marca (o desmarca) la entrega del kit de bienvenida.
+export function setWelcomeKit(memberId, delivered, byName) {
+    return patchMember(memberId, {
+        welcome_kit_delivered: !!delivered,
+        welcome_kit_date: delivered ? new Date().toISOString() : null,
+        welcome_kit_by: delivered ? (byName || null) : null,
+    })
 }
 
 // Miembros (no visitantes) que llevan 2, 3 o 4+ cultos regulares (domingo o

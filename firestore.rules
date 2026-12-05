@@ -162,6 +162,17 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/churches/$(request.resource.data.church_id));
       allow update, delete: if isMiembro() && resource.data.church_id == myChurchId()
         && (isStaff() || hasDynamicPermission('manage_members'));
+      // Bienvenida (panel "Nuevos") puede corregir los datos de contacto y
+      // marcar el kit de bienvenida de los visitantes y de quienes ya lo
+      // recibieron. No puede nombrar líderes, servidores ni pastores.
+      allow update: if hasRole('bienvenida') && resource.data.church_id == myChurchId()
+        && (resource.data.get('member_type', '') == 'Visitante'
+          || resource.data.get('welcome_kit_delivered', false) == true)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'full_name', 'phone', 'email', 'birth_date', 'gender', 'civil_status', 'member_type',
+          'welcome_kit_delivered', 'welcome_kit_date', 'welcome_kit_by'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['member_type'])
+          || request.resource.data.member_type in ['Visitante', 'Miembro Activo', 'Miembro Inactivo']);
     }
 
     // ---------- Asistencia ----------

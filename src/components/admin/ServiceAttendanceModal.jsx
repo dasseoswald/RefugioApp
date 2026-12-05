@@ -3,10 +3,26 @@ import Modal from '../ui/Modal.jsx'
 import { useAuth } from '../../context/AuthContext.jsx'
 import {
     getMembers, createMember, getAttendancesByService, registerAttendance, cancelAttendance, findAttendanceByMemberAndService, addProfileNote,
-    getNewVisitorsForService, getPrayerRequestsByService,
+    getNewVisitorsForService, getPrayerRequestsByService, getMemberById,
 } from '../../data/mockData.js'
 import { Search, Users, CheckCircle2, Circle, User, UserPlus, Sparkles, HandHeart, Heart, RefreshCw } from 'lucide-react'
 import MemberAutocomplete from '../shared/MemberAutocomplete.jsx'
+
+// No toda persona que se anota acá viene por primera vez: también puede ser un
+// miembro inactivo que volvió.
+const VISIT_MEMBER_TYPES = ['Visitante', 'Miembro Inactivo', 'Miembro Activo']
+const EMPTY_VISITOR = { full_name: '', phone: '', gender: 'M', notes: '', member_type: 'Visitante' }
+
+// Los visitantes de primera vez de este servicio, más quienes se anotaron en
+// este formulario con otro tipo de miembro.
+function getRegisteredHere(serviceId) {
+    const visitors = getNewVisitorsForService(serviceId)
+    const ids = new Set(visitors.map(m => m.id))
+    const others = getAttendancesByService(serviceId)
+        .map(a => getMemberById(a.member_id))
+        .filter(m => m && m.registered_in_service_id === serviceId && !ids.has(m.id))
+    return [...visitors, ...others]
+}
 
 export default function ServiceAttendanceModal({ isOpen, onClose, service }) {
     const { user } = useAuth()
@@ -14,8 +30,8 @@ export default function ServiceAttendanceModal({ isOpen, onClose, service }) {
     const [searchTerm, setSearchTerm] = useState('')
     const [members, setMembers] = useState(() => getMembers().filter(m => m.is_active).sort((a, b) => a.full_name.localeCompare(b.full_name)))
     const [attendances, setAttendances] = useState(() => getAttendancesByService(service.id))
-    const [newVisitors, setNewVisitors] = useState(() => getNewVisitorsForService(service.id))
-    const [newVisitorForm, setNewVisitorForm] = useState({ full_name: '', phone: '', gender: 'M', notes: '' })
+    const [newVisitors, setNewVisitors] = useState(() => getRegisteredHere(service.id))
+    const [newVisitorForm, setNewVisitorForm] = useState(EMPTY_VISITOR)
     const [invitedByName, setInvitedByName] = useState('')
     const [invitedById, setInvitedById] = useState(null)
     const [prayerRequests, setPrayerRequests] = useState(() => getPrayerRequestsByService(service.id))
@@ -24,7 +40,7 @@ export default function ServiceAttendanceModal({ isOpen, onClose, service }) {
     // mismo tiempo desde otro dispositivo — al abrir estas pestañas se trae
     // lo último sincronizado, y además hay un botón de actualizar manual.
     useEffect(() => {
-        if (activeTab === 'nuevos') setNewVisitors(getNewVisitorsForService(service.id))
+        if (activeTab === 'nuevos') setNewVisitors(getRegisteredHere(service.id))
         if (activeTab === 'oracion') setPrayerRequests(getPrayerRequestsByService(service.id))
     }, [activeTab, service.id])
 
@@ -52,7 +68,8 @@ export default function ServiceAttendanceModal({ isOpen, onClose, service }) {
             full_name: newVisitorForm.full_name.trim(),
             phone: newVisitorForm.phone.trim(),
             gender: newVisitorForm.gender,
-            member_type: 'Visitante',
+            member_type: newVisitorForm.member_type,
+            registered_in_service_id: service.id,
             groups: [],
         })
         registerAttendance(newMember.id, service.id, 'manual')
@@ -62,15 +79,28 @@ export default function ServiceAttendanceModal({ isOpen, onClose, service }) {
         // Historial de invitados: queda en la ficha de quien invitó, no en la
         // del visitante, para poder llevar la cuenta de a cuántos ha traído.
         if (invitedById) {
-            addProfileNote(invitedById, user?.name || 'Equipo de Bienvenida', `Invitó a ${newMember.full_name} como visitante nuevo`)
+            addProfileNote(invitedById, user?.name || 'Equipo de Bienvenida', `Invitó a ${newMember.full_name} ${newMember.member_type === 'Visitante' ? ' como visitante nuevo' : ''}`)
         }
 
         setMembers(getMembers().filter(m => m.is_active).sort((a, b) => a.full_name.localeCompare(b.full_name)))
         setAttendances(getAttendancesByService(service.id))
-        setNewVisitors(getNewVisitorsForService(service.id))
-        setNewVisitorForm({ full_name: '', phone: '', gender: 'M', notes: '' })
+        setNewVisitors(getRegisteredHere(service.id))
+        setNewVisitorForm(EMPTY_VISITOR)
         setInvitedByName('')
         setInvitedById(null)
+    }
+
+    // Antes de crear una ficha nueva: ¿la persona ya está registrada? (típico
+    // en un miembro inactivo que vuelve).
+    const nameTerm = newVisitorForm.full_name.trim().toLowerCase()
+    const existingMatches = nameTerm.length >= 3
+        ? getMembers().filter(m => m.full_name.toLowerCase().includes(nameTerm)).slice(0, 4)
+        : []
+
+    const handleMarkExisting = (memberId) => {
+        registerAttendance(memberId, service.id, 'manual')
+        setAttendances(getAttendancesByService(service.id))
+        setNewVisitorForm(EMPTY_VISITOR)
     }
 
     return (
@@ -190,7 +220,7 @@ export default function ServiceAttendanceModal({ isOpen, onClose, service }) {
                 {/* Quick visitor form */}
                 <div className="bg-gray-50/50 border-2 border-dashed border-gray-200 rounded-xl p-4 space-y-3">
                     <p className="text-xs font-bold text-[#6E6E6E] uppercase tracking-wider flex items-center gap-2">
-                        <UserPlus className="w-4 h-4" /> Registrar Nuevo Visitante
+                        <UserPlus className="w-4 h-4" /> Registrar Visita
                     </p>
                     <div className="flex flex-col sm:flex-row gap-2">
                         <input
@@ -216,6 +246,31 @@ export default function ServiceAttendanceModal({ isOpen, onClose, service }) {
                             <option value="Otro">Otro</option>
                         </select>
                     </div>
+                    <label className="flex flex-col sm:flex-row sm:items-center gap-2 text-sm font-medium text-[#111111]">
+                        Tipo de miembro
+                        <select
+                            value={newVisitorForm.member_type}
+                            onChange={(e) => setNewVisitorForm(f => ({ ...f, member_type: e.target.value }))}
+                            className="flex-1 px-4 py-2.5 rounded-xl border-2 border-gray-100 bg-white focus:outline-none focus:border-[#2696D2] text-sm font-normal cursor-pointer">
+                            {VISIT_MEMBER_TYPES.map(t => <option key={t} value={t}>{t === 'Visitante' ? 'Visitante (primera vez)' : t}</option>)}
+                        </select>
+                    </label>
+                    {existingMatches.length > 0 && (
+                        <div className="rounded-xl bg-[#FFF3CD] p-3 space-y-1.5">
+                            <p className="text-xs font-bold text-[#111111]">¿Ya está registrado? Márcalo presente para no duplicar su ficha:</p>
+                            {existingMatches.map(m => (
+                                <div key={m.id} className="flex items-center justify-between gap-2 bg-white rounded-lg px-3 py-1.5">
+                                    <span className="text-sm text-[#111111] truncate">{m.full_name} <span className="text-xs text-[#6E6E6E]">· {m.member_type}</span></span>
+                                    {isPresent(m.id) ? (
+                                        <span className="text-xs font-bold text-[#13CD68] flex-shrink-0">Presente</span>
+                                    ) : (
+                                        <button type="button" onClick={() => handleMarkExisting(m.id)}
+                                            className="text-xs font-bold text-[#2696D2] hover:underline cursor-pointer flex-shrink-0">Marcar presente</button>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    )}
                     <MemberAutocomplete
                         value={invitedByName}
                         onChange={setInvitedByName}
@@ -245,7 +300,7 @@ export default function ServiceAttendanceModal({ isOpen, onClose, service }) {
                 <div className="max-h-[280px] overflow-y-auto pr-2 custom-scrollbar">
                     <div className="flex items-center justify-between mb-2">
                         <p className="text-xs font-bold text-[#6E6E6E] uppercase tracking-wider">Nuevos Registrados en Este Servicio</p>
-                        <button onClick={() => setNewVisitors(getNewVisitorsForService(service.id))}
+                        <button onClick={() => setNewVisitors(getRegisteredHere(service.id))}
                             className="flex items-center gap-1 text-xs text-[#2696D2] hover:underline cursor-pointer flex-shrink-0" aria-label="Actualizar">
                             <RefreshCw className="w-3.5 h-3.5" /> Actualizar
                         </button>
@@ -265,7 +320,7 @@ export default function ServiceAttendanceModal({ isOpen, onClose, service }) {
                                         </div>
                                         <div>
                                             <p className="text-sm font-bold text-[#0FA855]">{member.full_name}</p>
-                                            <p className="text-xs text-[#6E6E6E]">{member.phone || 'Sin teléfono'} • Visitante</p>
+                                            <p className="text-xs text-[#6E6E6E]">{member.phone || 'Sin teléfono'} • {member.member_type}</p>
                                         </div>
                                     </div>
                                     <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#E1F9EC] text-[#13CD68] font-bold text-[10px] uppercase tracking-wider border border-[#13CD68]/10">
