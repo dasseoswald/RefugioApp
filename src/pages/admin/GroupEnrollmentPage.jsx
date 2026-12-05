@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { getMembers, patchMember } from '../../data/mockData.js'
+import { matchesSearch } from '../../lib/search.js'
 import { Search, UserPlus, UserMinus, Users, CheckCircle2, BookOpen, Sprout } from 'lucide-react'
 
 const GROUP_CONFIG = {
@@ -39,8 +40,7 @@ export default function GroupEnrollmentPage({ groupKey }) {
     const availableMembers = members.filter(m => !m[config.field])
 
     const filteredAvailable = availableMembers.filter(m =>
-        m.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (m.email || '').toLowerCase().includes(searchTerm.toLowerCase())
+        matchesSearch(searchTerm, m.full_name, m.email)
     )
 
     const handleEnroll = (memberId, memberName) => {

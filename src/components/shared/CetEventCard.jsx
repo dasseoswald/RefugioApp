@@ -5,6 +5,7 @@ import {
     subscribeCetConnections, getCetConnections, addCetConnection, updateCetConnection, deleteCetConnection,
     linkCetConnectionToMember, findMemberMatchForCet, getMemberById, getMembers,
 } from '../../data/mockData.js'
+import { matchesSearch } from '../../lib/search.js'
 import { getWhatsAppUrl } from '../../lib/whatsapp.js'
 import Modal from '../ui/Modal.jsx'
 import EventPosterControl, { posterHeaderStyle } from './EventPosterControl.jsx'
@@ -130,7 +131,7 @@ export default function CetEventCard({ event, canManage, canRegister = canManage
     const linkCandidates = useMemo(() => {
         const term = linkSearch.trim().toLowerCase()
         if (!term) return []
-        return getMembers().filter(m => m.full_name.toLowerCase().includes(term)).slice(0, 6)
+        return getMembers().filter(m => matchesSearch(term, m.full_name)).slice(0, 6)
     }, [linkSearch])
 
     const exportToExcel = () => {

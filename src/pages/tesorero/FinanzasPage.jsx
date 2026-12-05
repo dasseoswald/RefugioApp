@@ -4,6 +4,7 @@ import {
     getActiveFinanceWindows, getRecentFinanceWindows, getOffering, upsertOffering,
     getTithesForServiceDate, setTitheForMember, getMembers, subscribeFinanceData, isFinanceDataLoaded,
 } from '../../data/mockData.js'
+import { matchesSearch } from '../../lib/search.js'
 import { Landmark, HandCoins, Users, Lock, CheckCircle2, Search, Clock } from 'lucide-react'
 
 const SERVICE_TYPE_LABELS = { sunday: 'Servicio Dominical', thursday: 'Servicio del Jueves' }
@@ -97,7 +98,7 @@ export default function FinanzasPage() {
         : 0
     const titheCount = Object.values(titheDrafts).filter(v => Number(v) > 0).length
 
-    const filteredMembers = members.filter(m => m.full_name.toLowerCase().includes(titheSearch.toLowerCase()))
+    const filteredMembers = members.filter(m => matchesSearch(titheSearch, m.full_name))
 
     if (!loaded) {
         return (

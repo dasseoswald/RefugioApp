@@ -6,6 +6,7 @@ import {
     getEscuelaAttendances, registerEscuelaAttendance,
     ESCUELA_CURRICULUM, ESCUELA_GUIDE_URLS
 } from '../../data/mockData.js'
+import { matchesSearch } from '../../lib/search.js'
 import Modal from '../../components/ui/Modal.jsx'
 import MemberEscuelaSummaryModal from '../../components/admin/MemberEscuelaSummaryModal.jsx'
 import OfferingLog from '../../components/shared/OfferingLog.jsx'
@@ -54,8 +55,7 @@ export default function EscuelaDiscipuloPage() {
 
     const availableMembers = members.filter(m =>
         !enrollments.some(e => e.member_id === m.id) &&
-        (m.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (m.email || '').toLowerCase().includes(searchTerm.toLowerCase()))
+        (matchesSearch(searchTerm, m.full_name, m.email))
     )
 
     const handleEnroll = (memberId, memberName) => {

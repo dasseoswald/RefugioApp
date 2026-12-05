@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { getMembers } from '../../data/mockData.js'
+import { matchesSearch } from '../../lib/search.js'
 
 // Typeahead reutilizable de miembros: a medida que se escribe, sugiere
 // coincidencias por nombre. Al elegir una sugerencia, `onSelectMember` recibe
@@ -48,7 +49,7 @@ export default function MemberAutocomplete({ value, onChange, onSelectMember, pl
 
     const query = value.trim().toLowerCase()
     const suggestions = query.length > 0
-        ? getMembers().filter(m => m.is_active && m.full_name.toLowerCase().includes(query)).slice(0, 8)
+        ? getMembers().filter(m => m.is_active && matchesSearch(query, m.full_name)).slice(0, 20)
         : []
 
     const handleInputChange = (e) => {

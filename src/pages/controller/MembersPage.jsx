@@ -5,6 +5,7 @@ import {
     getMembers, createMember, updateMember, toggleMemberActive, deleteMember, getAttendancesByMember, getMemberRefugio,
     OPERATIONAL_GROUPS, WELCOME_CHECK_ACTIONS, getPossibleDuplicateMembers, mergeMembers,
 } from '../../data/mockData.js'
+import { matchesSearch } from '../../lib/search.js'
 import Modal from '../../components/ui/Modal.jsx'
 import { useRolePermissions, hasDynamicPermission } from '../../hooks/useRolePermissions.js'
 import { getWhatsAppUrl } from '../../lib/whatsapp.js'
@@ -74,7 +75,7 @@ export default function MembersPage({ canToggleActive: canToggleActiveProp = fal
     }
 
     const filtered = members.filter(m => {
-        const matchSearch = m.full_name.toLowerCase().includes(searchTerm.toLowerCase()) || (m.email || '').toLowerCase().includes(searchTerm.toLowerCase())
+        const matchSearch = matchesSearch(searchTerm, m.full_name, m.email)
         const matchType = !filterType || m.member_type === filterType
         const matchStatus = filterStatus === '' || (filterStatus === 'active' ? m.is_active : !m.is_active)
         return matchSearch && matchType && matchStatus

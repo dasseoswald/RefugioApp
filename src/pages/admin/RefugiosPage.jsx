@@ -7,6 +7,7 @@ import {
     getRefugiosGeneralPool, addMemberToRefugiosGeneral, removeMemberFromRefugiosGeneral,
     getGroupNotices, createGroupNotice
 } from '../../data/mockData.js'
+import { matchesSearch } from '../../lib/search.js'
 import Modal from '../../components/ui/Modal.jsx'
 import {
     Home, Users, UserPlus, UserMinus, Search, CheckCircle2,
@@ -85,8 +86,7 @@ export default function RefugiosPage() {
 
     const availableForGeneral = members.filter(m =>
         !m.grupo_refugios &&
-        (m.full_name.toLowerCase().includes(generalSearchTerm.toLowerCase()) ||
-            (m.email || '').toLowerCase().includes(generalSearchTerm.toLowerCase()))
+        (matchesSearch(generalSearchTerm, m.full_name, m.email))
     )
 
     const openCreateModal = () => {
@@ -328,8 +328,7 @@ export default function RefugiosPage() {
                         const searchTerm = searchTerms[refugio.id] || ''
                         const availableMembers = members.filter(m =>
                             !enrolledMembers.some(em => em.id === m.id) &&
-                            (m.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                                (m.email || '').toLowerCase().includes(searchTerm.toLowerCase()))
+                            (matchesSearch(searchTerm, m.full_name, m.email))
                         )
 
                         return (

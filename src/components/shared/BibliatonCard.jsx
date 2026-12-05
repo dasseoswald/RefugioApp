@@ -6,6 +6,7 @@ import {
     subscribeBibliatonDonations, getBibliatonDonations, getBibliatonTotal, addBibliatonDonation,
     setBibliatonDonationBibles, updateBibliatonDonation, deleteBibliatonDonation, updateBibliatonSettings, getMembers, getMemberById, BIBLIATON_DEFAULT_GOAL,
 } from '../../data/mockData.js'
+import { matchesSearch } from '../../lib/search.js'
 import { getWhatsAppUrl } from '../../lib/whatsapp.js'
 import Modal from '../ui/Modal.jsx'
 import EventPosterControl, { posterHeaderStyle } from './EventPosterControl.jsx'
@@ -144,10 +145,10 @@ export default function BibliatonCard({ event, canManage, canRegister, user }) {
     const memberCandidates = useMemo(() => {
         const term = memberSearch.trim().toLowerCase()
         if (!term) return []
-        return getMembers().filter(m => m.full_name.toLowerCase().includes(term)).slice(0, 6)
+        return getMembers().filter(m => matchesSearch(term, m.full_name)).slice(0, 6)
     }, [memberSearch])
 
-    const filteredDonations = donations.filter(d => d.name.toLowerCase().includes(listSearch.trim().toLowerCase()))
+    const filteredDonations = donations.filter(d => matchesSearch(listSearch, d.name))
 
     const showNotification = (message) => {
         setNotification(message)

@@ -5,6 +5,7 @@ import {
     getMembers, createMember, getAttendancesByService, registerAttendance, cancelAttendance, findAttendanceByMemberAndService, addProfileNote,
     getNewVisitorsForService, getPrayerRequestsByService, getMemberById,
 } from '../../data/mockData.js'
+import { matchesSearch } from '../../lib/search.js'
 import { Search, Users, CheckCircle2, Circle, User, UserPlus, Sparkles, HandHeart, Heart, RefreshCw } from 'lucide-react'
 import MemberAutocomplete from '../shared/MemberAutocomplete.jsx'
 
@@ -45,8 +46,7 @@ export default function ServiceAttendanceModal({ isOpen, onClose, service }) {
     }, [activeTab, service.id])
 
     const filteredMembers = members.filter(m =>
-        m.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (m.email || '').toLowerCase().includes(searchTerm.toLowerCase())
+        matchesSearch(searchTerm, m.full_name, m.email)
     )
 
     const isPresent = (memberId) => attendances.some(a => a.member_id === memberId)
@@ -94,7 +94,7 @@ export default function ServiceAttendanceModal({ isOpen, onClose, service }) {
     // en un miembro inactivo que vuelve).
     const nameTerm = newVisitorForm.full_name.trim().toLowerCase()
     const existingMatches = nameTerm.length >= 3
-        ? getMembers().filter(m => m.full_name.toLowerCase().includes(nameTerm)).slice(0, 4)
+        ? getMembers().filter(m => matchesSearch(nameTerm, m.full_name)).slice(0, 6)
         : []
 
     const handleMarkExisting = (memberId) => {

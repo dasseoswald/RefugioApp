@@ -10,6 +10,7 @@ import {
     getSetlistForService, addSongToSetlist, removeSongFromSetlist, setSetlistPerformer,
     subscribeGroupSettings, setGroupLeader,
 } from '../../data/mockData.js'
+import { matchesSearch } from '../../lib/search.js'
 import { transposeChordChart, transposeKeyLabel, keyDifference, detectFirstChordRoot, KEY_OPTIONS } from '../../lib/chordTranspose.js'
 import OfferingLog from '../../components/shared/OfferingLog.jsx'
 import MemberAutocomplete from '../../components/shared/MemberAutocomplete.jsx'
@@ -227,8 +228,7 @@ function MembersTab({ group, color, gradient, canManage }) {
     const enrolledMembers = allMembers.filter(m => m[group.field] === true)
     const availableMembers = allMembers.filter(m => !m[group.field])
     const filteredAvailable = availableMembers.filter(m =>
-        m.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (m.email || '').toLowerCase().includes(searchTerm.toLowerCase())
+        matchesSearch(searchTerm, m.full_name, m.email)
     )
 
     const handleEnroll = (memberId, memberName) => {
