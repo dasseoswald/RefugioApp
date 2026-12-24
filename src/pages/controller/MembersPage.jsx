@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext.jsx'
 import {
     getMembers, createMember, updateMember, toggleMemberActive, deleteMember, getAttendancesByMember, getMemberRefugio,
-    OPERATIONAL_GROUPS, WELCOME_CHECK_ACTIONS, getPossibleDuplicateMembers, mergeMembers,
+    OPERATIONAL_GROUPS, WELCOME_CHECK_ACTIONS, getPossibleDuplicateMembers, mergeMembers, ignoreDuplicateGroup,
 } from '../../data/mockData.js'
 import { matchesSearch } from '../../lib/search.js'
 import Modal from '../../components/ui/Modal.jsx'
@@ -56,6 +56,13 @@ export default function MembersPage({ canToggleActive: canToggleActiveProp = fal
     const refreshMembers = () => {
         setMembers(getMembers())
         setDuplicateGroups(getPossibleDuplicateMembers())
+    }
+
+    const handleIgnoreDuplicate = (group) => {
+        const names = group.map(m => m.full_name).join(' y ')
+        if (!window.confirm(`¿${names} son personas distintas? No se volverán a sugerir como duplicados.`)) return
+        ignoreDuplicateGroup(group)
+        refreshMembers()
     }
 
     const openMerge = (group) => {
@@ -250,11 +257,17 @@ export default function MembersPage({ canToggleActive: canToggleActiveProp = fal
                             <span className="text-sm text-[#111111]">
                                 {group.map(m => m.full_name).join('  ·  ')}
                             </span>
-                            <button onClick={() => openMerge(group)}
-                                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white cursor-pointer flex-shrink-0"
-                                style={{ background: '#E8A838' }}>
-                                <Merge className="w-3.5 h-3.5" /> Unificar
-                            </button>
+                            <div className="flex gap-2 flex-shrink-0">
+                                <button onClick={() => handleIgnoreDuplicate(group)}
+                                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border-2 border-[#E8A838]/40 text-[#8A6116] hover:bg-white cursor-pointer">
+                                    <X className="w-3.5 h-3.5" /> Ignorar
+                                </button>
+                                <button onClick={() => openMerge(group)}
+                                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white cursor-pointer"
+                                    style={{ background: '#E8A838' }}>
+                                    <Merge className="w-3.5 h-3.5" /> Unificar
+                                </button>
+                            </div>
                         </div>
                     ))}
                 </div>

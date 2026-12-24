@@ -270,6 +270,20 @@ function wordMatches(word, target) {
 // Fuentealba Tapia") — para que el administrador los revise y los unifique
 // con mergeMembers(). Como siempre hay revisión humana antes de unificar, se
 // prefiere mostrar de más a mostrar de menos.
+// Fichas que el equipo ya revisó y marcó como personas distintas.
+function markedAsDifferent(a, b) {
+    return (a.not_duplicate_ids || []).includes(b.id) || (b.not_duplicate_ids || []).includes(a.id)
+}
+
+// Botón "Ignorar": deja anotado en cada ficha que las otras del grupo son
+// otra persona, para no volver a sugerirlas (en ningún dispositivo).
+export function ignoreDuplicateGroup(group) {
+    group.forEach(member => {
+        const others = group.filter(m => m.id !== member.id).map(m => m.id)
+        patchMember(member.id, { not_duplicate_ids: [...new Set([...(member.not_duplicate_ids || []), ...others])] })
+    })
+}
+
 export function getPossibleDuplicateMembers() {
     const active = MEMBERS.filter(m => m.is_active !== false && (m.full_name || '').trim())
     const used = new Set()
@@ -294,7 +308,7 @@ export function getPossibleDuplicateMembers() {
             const b = active[j]
             const wordsB = normalizeNameForDuplicates(b.full_name).split(' ').filter(Boolean)
             const [shorter, longer] = wordsA.length <= wordsB.length ? [wordsA, wordsB] : [wordsB, wordsA]
-            if (sameName(shorter, longer)) matches.push(b)
+            if (sameName(shorter, longer) && !matches.some(m => markedAsDifferent(m, b))) matches.push(b)
         }
 
         if (matches.length > 1) {
