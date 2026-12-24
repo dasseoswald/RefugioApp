@@ -149,6 +149,23 @@ export default function ReportsPage() {
         XLSX.writeFile(wb, `Asistencia_${selectedService?.service_date || 'reporte'}.xlsx`)
     }
 
+    // Lista para los líderes que visitan: quién falta, desde cuándo y su teléfono.
+    const exportAbsencesToExcel = () => {
+        const rows = [2, 3, 4].flatMap(n => absenceBuckets[n] || [])
+        const wsData = [
+            ['Inasistencias seguidas - Para visitar'],
+            [`Generado: ${new Date().toLocaleDateString('es', { day: 'numeric', month: 'long', year: 'numeric' })}`, `${rows.length} personas`],
+            [],
+            ['#', 'Nombre', 'Última asistencia', 'Teléfono', 'Cultos seguidos sin asistir'],
+            ...rows.map(({ member, lastAttendedDate, streak }, i) => [i + 1, member.full_name, formatDate(lastAttendedDate), member.phone || 'Sin teléfono', streak]),
+        ]
+        const wb = XLSX.utils.book_new()
+        const ws = XLSX.utils.aoa_to_sheet(wsData)
+        ws['!cols'] = [{ wch: 5 }, { wch: 36 }, { wch: 28 }, { wch: 18 }, { wch: 26 }]
+        XLSX.utils.book_append_sheet(wb, ws, 'Inasistencias')
+        XLSX.writeFile(wb, `Inasistencias_${new Date().toISOString().split('T')[0]}.xlsx`)
+    }
+
     const memberTypes = [...new Set(reportData.map(r => r.memberType))]
 
     return (
@@ -305,9 +322,18 @@ export default function ReportsPage() {
 
             {/* Inasistencias seguidas */}
             <div className="space-y-3">
-                <h2 className="text-lg font-semibold text-[#111111] flex items-center gap-2">
-                    <UserX className="w-5 h-5 text-[#E74C3C]" /> Inasistencias Seguidas
-                </h2>
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                    <h2 className="text-lg font-semibold text-[#111111] flex items-center gap-2">
+                        <UserX className="w-5 h-5 text-[#E74C3C]" /> Inasistencias Seguidas
+                    </h2>
+                    {canExport && (
+                        <button onClick={exportAbsencesToExcel}
+                            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white font-medium text-sm transition-all hover:shadow-lg cursor-pointer"
+                            style={{ background: 'linear-gradient(135deg, #13CD68, #0FA855)' }}>
+                            <Table className="w-4 h-4" /> Excel para visitas
+                        </button>
+                    )}
+                </div>
                 <p className="text-sm text-[#6E6E6E] -mt-2">Miembros que llevan varios cultos seguidos sin asistir (domingo o jueves), para darles seguimiento antes de que se alejen.</p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     {[2, 3, 4].map(n => {

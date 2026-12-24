@@ -752,9 +752,16 @@ export function setWelcomeKit(memberId, delivered, byName) {
 // activo); quien nunca ha asistido no aparece acá — ese es un caso distinto
 // (ver getVisitorsByCheckCount).
 export function getMembersWithConsecutiveAbsences() {
-    const regularServices = getServices()
+    // Un culto es una FECHA en la que se registró asistencia: los servicios
+    // repetidos el mismo día cuentan una vez, y los creados sin asistencia
+    // (programados o por error) no cuentan como falta de nadie.
+    const idsByDate = new Map()
+    getServices()
         .filter(s => (s.service_type || 'sunday') !== 'buena-tierra')
-        .sort((a, b) => new Date(b.service_date) - new Date(a.service_date)) // más reciente primero
+        .forEach(s => idsByDate.set(s.service_date, [...(idsByDate.get(s.service_date) || []), s.id]))
+    const heldDates = [...idsByDate]
+        .filter(([, ids]) => ids.some(id => getAttendancesByService(id).length > 0))
+        .sort(([a], [b]) => b.localeCompare(a)) // más reciente primero
 
     const buckets = { 2: [], 3: [], 4: [] }
 
@@ -762,21 +769,13 @@ export function getMembersWithConsecutiveAbsences() {
         .filter(m => m.is_active !== false && m.member_type !== 'Visitante')
         .forEach(member => {
             const attendedServiceIds = new Set(getAttendancesByMember(member.id).map(a => a.service_id))
-            const attendedServices = regularServices.filter(s => attendedServiceIds.has(s.id))
-            if (attendedServices.length === 0) return // nunca ha asistido, no corresponde a este reporte
-
-            const firstAttendedDate = attendedServices[attendedServices.length - 1].service_date
-            const relevantServices = regularServices.filter(s => s.service_date >= firstAttendedDate)
-
-            let streak = 0
-            for (const service of relevantServices) {
-                if (attendedServiceIds.has(service.id)) break
-                streak++
-            }
+            // Cultos sin asistir desde la última vez que vino.
+            const streak = heldDates.findIndex(([, ids]) => ids.some(id => attendedServiceIds.has(id)))
+            if (streak === -1) return // nunca ha asistido, no corresponde a este reporte
 
             if (streak >= 2) {
                 const bucket = Math.min(streak, 4)
-                buckets[bucket].push({ member, streak, lastAttendedDate: attendedServices[0].service_date })
+                buckets[bucket].push({ member, streak, lastAttendedDate: heldDates[streak][0] })
             }
         })
 
