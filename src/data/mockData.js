@@ -627,6 +627,17 @@ export function getAttendancesByMember(memberId) {
     return ATTENDANCES.filter(a => a.member_id === memberId && !a.is_cancelled)
 }
 
+// Fecha del primer servicio al que asistió. Se usa la fecha del servicio y no
+// la hora del registro, porque una asistencia se puede anotar después.
+export function getFirstAttendance(memberId) {
+    let first = null
+    getAttendancesByMember(memberId).forEach(a => {
+        const date = SERVICES.find(s => s.id === a.service_id)?.service_date
+        if (date && (!first || date < first.date)) first = { serviceId: a.service_id, date }
+    })
+    return first
+}
+
 export function registerAttendance(memberId, serviceId, method = 'manual', registeredBy = null) {
     const existing = ATTENDANCES.find(a => a.member_id === memberId && a.service_id === serviceId && !a.is_cancelled)
     if (existing) return { error: 'Ya registrado en este servicio' }
@@ -716,9 +727,11 @@ export function getVisitorsByCheckCount() {
             if (attendances.length === 0) return
             const checks = Math.min(attendances.length, WELCOME_CHECK_ACTIONS.length)
             const lastAttendance = attendances[attendances.length - 1].check_in_time
-            buckets[checks].push({ member, checks, lastAttendance })
+            buckets[checks].push({ member, checks, lastAttendance, firstDate: getFirstAttendance(member.id)?.date || '' })
         })
-    ;[1, 2, 3, 4].forEach(n => buckets[n].sort((a, b) => new Date(b.lastAttendance) - new Date(a.lastAttendance)))
+    // Arriba los que llegaron más recientemente por primera vez.
+    ;[1, 2, 3, 4].forEach(n => buckets[n].sort((a, b) =>
+        b.firstDate.localeCompare(a.firstDate) || String(b.member.created_at || '').localeCompare(String(a.member.created_at || ''))))
     return buckets
 }
 

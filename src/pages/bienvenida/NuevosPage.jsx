@@ -164,7 +164,7 @@ export default function NuevosPage() {
                                 {visitors.length === 0 ? (
                                     <p className="text-xs text-[#6E6E6E] px-2 py-4 text-center">Nadie en esta etapa</p>
                                 ) : (
-                                    visitors.map(({ member, lastAttendance }) => (
+                                    visitors.map(({ member, lastAttendance, firstDate }) => (
                                         <div key={member.id} className="px-3 py-2.5 rounded-xl bg-gray-50">
                                             <div className="flex items-start justify-between gap-2">
                                                 <p className="text-sm font-medium text-[#111111] flex items-center gap-1.5 min-w-0">
@@ -179,6 +179,11 @@ export default function NuevosPage() {
                                             {member.phone && (
                                                 <p className="text-xs text-[#6E6E6E] mt-1 flex items-center gap-1.5">
                                                     <Phone className="w-3 h-3" /> {member.phone}
+                                                </p>
+                                            )}
+                                            {firstDate && (
+                                                <p className="text-xs text-[#6E6E6E] mt-1 flex items-center gap-1.5">
+                                                    <CalendarPlus className="w-3 h-3" /> Llegó: {formatDate(`${firstDate}T12:00:00`)}
                                                 </p>
                                             )}
                                             {lastAttendance && (

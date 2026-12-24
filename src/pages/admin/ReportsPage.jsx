@@ -1,8 +1,11 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect } from 'react'
 import { useAuth } from '../../context/AuthContext.jsx'
-import { getServices, getAttendancesByService, getMembers, getMemberById, getMembersWithConsecutiveAbsences } from '../../data/mockData.js'
+import {
+    getServices, getAttendancesByService, getAttendancesByMember, getMembers, getMemberById, getMembersWithConsecutiveAbsences,
+    getFirstAttendance, getPrayerRequestsByService,
+} from '../../data/mockData.js'
 import { useRolePermissions, hasDynamicPermission } from '../../hooks/useRolePermissions.js'
-import { BarChart3, Download, FileText, Table, Filter, CalendarDays, Users, TrendingUp, TrendingDown, Minus, UserX, Clock } from 'lucide-react'
+import { BarChart3, Download, FileText, Table, Filter, CalendarDays, Users, TrendingUp, TrendingDown, Minus, UserX, Clock, Sparkles, HandHeart, Heart } from 'lucide-react'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
@@ -11,6 +14,20 @@ import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip, Lege
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend)
 
+const typeOf = (service) => service.service_type || 'sunday'
+
+// Del culto más reciente al primero. Si hay varios el mismo día, va primero el
+// culto general y después Buena Tierra. Los servicios programados a futuro no
+// se listan mientras no tengan asistencia.
+function getReportServices() {
+    const now = new Date()
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+    const rank = (s) => (typeOf(s) === 'buena-tierra' ? 1 : 0)
+    return getServices()
+        .filter(s => s.service_date <= today || getAttendancesByService(s.id).length > 0)
+        .sort((a, b) => b.service_date.localeCompare(a.service_date) || rank(a) - rank(b))
+}
+
 export default function ReportsPage() {
     const { user } = useAuth()
     const rolePermissions = useRolePermissions()
@@ -18,39 +35,45 @@ export default function ReportsPage() {
     // reportes); Tesorero/Bienvenida necesitan además "Exportar PDF/Excel"
     // activado en la matriz — ver reportes no implica poder exportar.
     const canExport = user?.role === 'admin' || user?.role === 'controller' || hasDynamicPermission(rolePermissions, user?.role, 'export_reports')
-    const [services, setServices] = useState([])
-    const [selectedServiceId, setSelectedServiceId] = useState('')
-    const [reportData, setReportData] = useState([])
+    // Vacío = mostrar siempre el último culto que tenga asistencia.
+    const [pickedServiceId, setPickedServiceId] = useState('')
     const [filterType, setFilterType] = useState('')
-    const [activeMembers, setActiveMembers] = useState([])
-    const [absenceBuckets, setAbsenceBuckets] = useState({ 2: [], 3: [], 4: [] })
+    const [tick, setTick] = useState(0)
 
+    // Vuelve a leer los datos, por si se están registrando en este momento.
     useEffect(() => {
-        const allServices = getServices()
-        setServices(allServices)
-        setActiveMembers(getMembers().filter(m => m.is_active))
-        setAbsenceBuckets(getMembersWithConsecutiveAbsences())
-        if (allServices.length > 0) {
-            setSelectedServiceId(allServices[0].id)
-        }
+        const interval = setInterval(() => setTick(t => t + 1), 15000)
+        return () => clearInterval(interval)
     }, [])
 
-    useEffect(() => {
-        if (!selectedServiceId) return
-        const attendances = getAttendancesByService(selectedServiceId)
-        const data = attendances.map(att => {
-            const member = getMemberById(att.member_id)
-            return { ...att, memberName: member?.full_name || 'Desconocido', memberType: member?.member_type || 'N/A', memberGroup: member?.groups?.length > 0 ? member.groups.join(', ') : 'Sin ministerio' }
-        })
-        setReportData(data)
-    }, [selectedServiceId])
+    const services = getReportServices()
+    const latestService = services.find(s => getAttendancesByService(s.id).length > 0) || services[0]
+    const selectedServiceId = pickedServiceId || latestService?.id || ''
+    const activeMembers = getMembers().filter(m => m.is_active)
+    const absenceBuckets = getMembersWithConsecutiveAbsences()
+    const reportData = getAttendancesByService(selectedServiceId).map(att => {
+        const member = getMemberById(att.member_id)
+        return { ...att, memberName: member?.full_name || 'Desconocido', memberType: member?.member_type || 'N/A', memberGroup: member?.groups?.length > 0 ? member.groups.join(', ') : 'Sin ministerio' }
+    })
+
+    // Nuevos del culto: visitantes que vinieron por primera vez, más quienes se
+    // anotaron como visita en este servicio.
+    const newVisitors = reportData
+        .map(r => getMemberById(r.member_id))
+        .filter(m => m && (m.registered_in_service_id === selectedServiceId
+            || ((m.member_type === 'Visitante' || m.welcome_kit_delivered) && getFirstAttendance(m.id)?.serviceId === selectedServiceId)))
+    const prayerRequests = getPrayerRequestsByService(selectedServiceId)
+    const prayerCount = prayerRequests.filter(p => p.type === 'oracion').length
 
     const filtered = filterType ? reportData.filter(r => r.memberType === filterType) : reportData
     const selectedService = services.find(s => s.id === selectedServiceId)
     const selectedIndex = services.findIndex(s => s.id === selectedServiceId)
 
-    // services[] viene ordenado del más reciente al más antiguo
-    const previousService = selectedIndex >= 0 ? services[selectedIndex + 1] : null
+    // Se compara con los cultos anteriores del mismo tipo (domingo con domingo).
+    const earlierSameType = selectedService
+        ? services.slice(selectedIndex + 1).filter(s => typeOf(s) === typeOf(selectedService) && getAttendancesByService(s.id).length > 0)
+        : []
+    const previousService = earlierSameType[0] || null
     const previousCount = previousService ? getAttendancesByService(previousService.id).length : 0
     const trendPercent = previousCount > 0 ? Math.round(((reportData.length - previousCount) / previousCount) * 100) : 0
     const TrendIcon = trendPercent > 0 ? TrendingUp : trendPercent < 0 ? TrendingDown : Minus
@@ -61,13 +84,9 @@ export default function ReportsPage() {
     const attendanceRate = activeMembers.length > 0 ? Math.round((reportData.length / activeMembers.length) * 100) : 0
 
     // Ventana de las últimas semanas terminando en el servicio seleccionado, para dar contexto de tendencia
-    const trendWindow = useMemo(() => {
-        if (selectedIndex < 0) return []
-        return services
-            .slice(selectedIndex, selectedIndex + 6)
-            .map(s => ({ id: s.id, date: s.service_date, count: getAttendancesByService(s.id).length }))
-            .reverse()
-    }, [selectedIndex, services])
+    const trendWindow = (selectedService ? [selectedService, ...earlierSameType.slice(0, 5)] : [])
+        .map(s => ({ id: s.id, date: s.service_date, count: getAttendancesByService(s.id).length }))
+        .reverse()
 
     const trendChartData = {
         labels: trendWindow.map(w => new Date(w.date + 'T12:00:00').toLocaleDateString('es', { day: 'numeric', month: 'short' })),
@@ -161,7 +180,7 @@ export default function ReportsPage() {
                     <label className="block text-sm font-medium text-[#111111] mb-1.5">
                         <CalendarDays className="w-4 h-4 inline mr-1" /> Servicio
                     </label>
-                    <select value={selectedServiceId} onChange={(e) => { setSelectedServiceId(e.target.value); setFilterType('') }}
+                    <select value={selectedServiceId} onChange={(e) => { setPickedServiceId(e.target.value); setFilterType('') }}
                         className="w-full px-4 py-3 rounded-xl border-2 border-gray-100 bg-white text-[#111111] focus:outline-none focus:border-[#2696D2] text-sm cursor-pointer">
                         {services.map(s => (
                             <option key={s.id} value={s.id}>{s.name} — {formatDate(s.service_date)}</option>
@@ -184,7 +203,7 @@ export default function ReportsPage() {
             {selectedService && (
                 <div className="space-y-4 animate-fade-in">
                     <h2 className="text-lg font-semibold text-[#111111] flex items-center gap-2">
-                        <BarChart3 className="w-5 h-5 text-[#2696D2]" /> Resumen del Domingo — {formatDate(selectedService.service_date)}
+                        <BarChart3 className="w-5 h-5 text-[#2696D2]" /> Resumen: {selectedService.name} — {formatDate(selectedService.service_date)}
                     </h2>
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                         <div className="rounded-2xl p-5 text-white shadow-[0_2px_12px_rgba(38,150,210,0.08)]" style={{ background: 'linear-gradient(135deg, #2696D2, #1D74A8)' }}>
@@ -201,7 +220,7 @@ export default function ReportsPage() {
                             </div>
                             <p className="text-3xl font-bold">{reportData.length}</p>
                             <p className="text-sm text-white/80 mt-1">Asistentes Totales</p>
-                            {previousService && <p className="text-xs text-white/60 mt-1">vs. domingo anterior ({previousCount})</p>}
+                            {previousService && <p className="text-xs text-white/60 mt-1">vs. culto anterior ({previousCount})</p>}
                         </div>
                         <div className="bg-white rounded-2xl p-5 shadow-[0_2px_12px_rgba(38,150,210,0.08)]">
                             <div className="w-10 h-10 rounded-xl bg-[#E1F9EC] flex items-center justify-center mb-3">
@@ -216,7 +235,7 @@ export default function ReportsPage() {
                                 <UserX className="w-5 h-5 text-[#E74C3C]" />
                             </div>
                             <p className="text-3xl font-bold text-[#111111]">{absentMembers.length}</p>
-                            <p className="text-sm text-[#6E6E6E] mt-1">Ausentes Este Domingo</p>
+                            <p className="text-sm text-[#6E6E6E] mt-1">Ausentes en Este Culto</p>
                         </div>
                         <div className="bg-white rounded-2xl p-5 shadow-[0_2px_12px_rgba(38,150,210,0.08)]">
                             <div className="w-10 h-10 rounded-xl bg-[#E8F4FC] flex items-center justify-center mb-3">
@@ -227,10 +246,55 @@ export default function ReportsPage() {
                         </div>
                     </div>
 
+                    {/* Nuevos y peticiones del culto */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div className="bg-white rounded-2xl shadow-[0_2px_12px_rgba(38,150,210,0.08)] p-5">
+                            <h3 className="text-sm font-semibold text-[#111111] flex items-center gap-2 mb-3">
+                                <Sparkles className="w-4 h-4 text-[#13CD68]" /> Nuevos ({newVisitors.length})
+                            </h3>
+                            <div className="space-y-2 max-h-72 overflow-y-auto">
+                                {newVisitors.length === 0 ? (
+                                    <p className="text-xs text-[#6E6E6E] py-4 text-center">Sin nuevos en este culto</p>
+                                ) : (
+                                    newVisitors.map(member => (
+                                        <div key={member.id} className="px-3 py-2.5 rounded-xl bg-gray-50">
+                                            <p className="text-sm font-medium text-[#111111]">{member.full_name}</p>
+                                            <p className="text-xs text-[#6E6E6E] mt-0.5">
+                                                {member.member_type} · {member.phone || 'Sin teléfono'} · {getAttendancesByMember(member.id).length} asistencia(s)
+                                            </p>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                        <div className="bg-white rounded-2xl shadow-[0_2px_12px_rgba(38,150,210,0.08)] p-5">
+                            <h3 className="text-sm font-semibold text-[#111111] flex items-center gap-2 mb-3">
+                                <HandHeart className="w-4 h-4 text-[#2696D2]" /> Oración ({prayerCount}) y Gratitud ({prayerRequests.length - prayerCount})
+                            </h3>
+                            <div className="space-y-2 max-h-72 overflow-y-auto">
+                                {prayerRequests.length === 0 ? (
+                                    <p className="text-xs text-[#6E6E6E] py-4 text-center">Sin peticiones ni agradecimientos en este culto</p>
+                                ) : (
+                                    prayerRequests.map(request => (
+                                        <div key={request.id} className="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-gray-50">
+                                            {request.type === 'oracion'
+                                                ? <HandHeart className="w-4 h-4 text-[#2696D2] flex-shrink-0 mt-0.5" />
+                                                : <Heart className="w-4 h-4 text-[#13CD68] flex-shrink-0 mt-0.5" />}
+                                            <div className="min-w-0">
+                                                <p className="text-xs font-bold text-[#111111]">{request.author_name || 'Anónimo'}</p>
+                                                <p className="text-sm text-[#111111] mt-0.5">{request.content}</p>
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
                     {/* Mini tendencia */}
                     {trendWindow.length > 1 && (
                         <div className="bg-white rounded-2xl shadow-[0_2px_12px_rgba(38,150,210,0.08)] p-6">
-                            <h3 className="text-sm font-semibold text-[#111111] mb-4">Tendencia — Últimas Semanas</h3>
+                            <h3 className="text-sm font-semibold text-[#111111] mb-4">Tendencia — Últimos Cultos</h3>
                             <div style={{ height: '180px' }}>
                                 <Bar data={trendChartData} options={trendChartOptions} />
                             </div>
