@@ -497,13 +497,16 @@ export function mergeMembers(keepId, mergeId) {
     // 5. Completa los campos vacíos de la ficha que se conserva con los del
     // duplicado, y une (OR) las banderas de ministerio de ambos.
     const patch = {}
-    ;['email', 'phone', 'birth_date', 'gender', 'civil_status', 'photo_url', 'buena_tierra_class'].forEach(field => {
+    ;['email', 'phone', 'birth_date', 'gender', 'civil_status', 'photo_url', 'buena_tierra_class',
+        'welcome_kit_delivered', 'welcome_kit_date', 'welcome_kit_by', 'connected_cet', 'cet_connected_date'].forEach(field => {
         if (!keep[field] && merge[field]) patch[field] = merge[field]
     })
     OPERATIONAL_GROUPS.forEach(g => {
         if (merge[g.field] && !keep[g.field]) patch[g.field] = true
     })
-    if (Object.keys(patch).length > 0) updateMember(keepId, patch)
+    const groups = [...new Set([...(keep.groups || []), ...(merge.groups || [])])]
+    if (groups.length > (keep.groups || []).length) patch.groups = groups
+    if (Object.keys(patch).length > 0) patchMember(keepId, patch)
 
     // 6. Borra la ficha duplicada (ya no le queda nada apuntando a ella).
     MEMBERS = MEMBERS.filter(m => m.id !== mergeId)

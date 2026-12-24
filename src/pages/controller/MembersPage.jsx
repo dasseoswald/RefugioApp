@@ -5,6 +5,7 @@ import {
     getMembers, createMember, updateMember, toggleMemberActive, deleteMember, getAttendancesByMember, getMemberRefugio,
     OPERATIONAL_GROUPS, WELCOME_CHECK_ACTIONS, getPossibleDuplicateMembers, mergeMembers, ignoreDuplicateGroup,
 } from '../../data/mockData.js'
+import MemberAutocomplete from '../../components/shared/MemberAutocomplete.jsx'
 import { matchesSearch } from '../../lib/search.js'
 import Modal from '../../components/ui/Modal.jsx'
 import { useRolePermissions, hasDynamicPermission } from '../../hooks/useRolePermissions.js'
@@ -63,6 +64,28 @@ export default function MembersPage({ canToggleActive: canToggleActiveProp = fal
         if (!window.confirm(`¿${names} son personas distintas? No se volverán a sugerir como duplicados.`)) return
         ignoreDuplicateGroup(group)
         refreshMembers()
+    }
+
+    // Unificar dos contactos cualesquiera, aunque la app no los sugiera. Solo
+    // admin/controlador: son quienes pueden traspasar asistencias.
+    const canMergeAny = user?.role === 'admin' || user?.role === 'controller'
+    const [pickingMerge, setPickingMerge] = useState(false)
+    const [pickNames, setPickNames] = useState(['', ''])
+    const [picked, setPicked] = useState([null, null])
+
+    const openPickMerge = () => {
+        setPickNames(['', ''])
+        setPicked([null, null])
+        setPickingMerge(true)
+    }
+
+    const setPickName = (i, value) => setPickNames(list => list.map((v, j) => (j === i ? value : v)))
+    const setPickedMember = (i, member) => setPicked(list => list.map((v, j) => (j === i ? member : v)))
+
+    const handleContinuePick = () => {
+        if (!picked[0] || !picked[1]) return
+        setPickingMerge(false)
+        openMerge(picked)
     }
 
     const openMerge = (group) => {
@@ -237,6 +260,13 @@ export default function MembersPage({ canToggleActive: canToggleActiveProp = fal
                                 <Table className="w-4 h-4" /> Excel
                             </button>
                         </>
+                    )}
+                    {canMergeAny && (
+                        <button onClick={openPickMerge}
+                            className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-white font-medium text-sm transition-all hover:shadow-lg cursor-pointer"
+                            style={{ background: '#E8A838' }}>
+                            <Merge className="w-4 h-4" /> Unificar contactos
+                        </button>
                     )}
                     <button onClick={openCreate}
                         className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white font-medium text-sm transition-all hover:shadow-lg hover:-translate-y-0.5 cursor-pointer"
@@ -524,7 +554,40 @@ export default function MembersPage({ canToggleActive: canToggleActiveProp = fal
             </Modal>
 
             {/* Unificar duplicados */}
-            <Modal isOpen={!!mergingGroup} onClose={() => setMergingGroup(null)} title="Unificar Miembros Duplicados">
+            {/* Elegir los dos contactos a unificar */}
+            <Modal isOpen={pickingMerge} onClose={() => setPickingMerge(false)} title="Unificar contactos">
+                <div className="space-y-4">
+                    <p className="text-sm text-[#6E6E6E]">Busca las dos fichas que corresponden a la misma persona. En el siguiente paso eliges cuál se conserva.</p>
+                    {[0, 1].map(i => (
+                        <div key={i}>
+                            <label className="block text-sm font-medium text-[#111111] mb-1.5">{i === 0 ? 'Primer contacto' : 'Segundo contacto'}</label>
+                            <MemberAutocomplete
+                                value={pickNames[i]}
+                                onChange={(value) => setPickName(i, value)}
+                                onSelectMember={(member) => setPickedMember(i, member)}
+                                includeInactive
+                                excludeId={picked[1 - i]?.id}
+                                placeholder="Escribe el nombre..."
+                            />
+                            {picked[i] && (
+                                <p className="text-xs text-[#6E6E6E] mt-1">
+                                    {picked[i].member_type} · {picked[i].phone || 'sin teléfono'} · {getAttendancesByMember(picked[i].id).length} asistencias
+                                </p>
+                            )}
+                        </div>
+                    ))}
+                </div>
+                <div className="flex justify-end gap-3 mt-6 pt-4 border-t border-gray-100">
+                    <button onClick={() => setPickingMerge(false)} className="px-5 py-2.5 rounded-xl border-2 border-gray-200 text-[#6E6E6E] font-medium text-sm hover:bg-gray-50 cursor-pointer">Cancelar</button>
+                    <button onClick={handleContinuePick} disabled={!picked[0] || !picked[1]}
+                        className="px-5 py-2.5 rounded-xl text-white font-medium text-sm hover:shadow-lg disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                        style={{ background: '#E8A838' }}>
+                        Continuar
+                    </button>
+                </div>
+            </Modal>
+
+            <Modal isOpen={!!mergingGroup} onClose={() => setMergingGroup(null)} title="Unificar contactos">
                 {mergingGroup && (
                     <div className="space-y-4">
                         <p className="text-sm text-[#6E6E6E]">
@@ -538,7 +601,7 @@ export default function MembersPage({ canToggleActive: canToggleActiveProp = fal
                                     <div className="flex-1 min-w-0">
                                         <p className="text-sm font-medium text-[#111111]">{m.full_name}</p>
                                         <p className="text-xs text-[#6E6E6E]">
-                                            {m.member_type} · {m.email || 'sin correo'} · {getAttendancesByMember(m.id).length} asistencias
+                                            {m.member_type} · {m.phone || 'sin teléfono'} · {m.email || 'sin correo'} · {getAttendancesByMember(m.id).length} asistencias
                                         </p>
                                     </div>
                                 </label>

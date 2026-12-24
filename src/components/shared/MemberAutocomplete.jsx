@@ -13,7 +13,7 @@ import { matchesSearch } from '../../lib/search.js'
 // position: fixed calculado desde el input) en vez de con position: absolute
 // dentro del propio contenedor — así no lo recorta un ancestro con
 // overflow-hidden/overflow-y-auto, como pasa dentro de Modal.jsx.
-export default function MemberAutocomplete({ value, onChange, onSelectMember, placeholder, className }) {
+export default function MemberAutocomplete({ value, onChange, onSelectMember, placeholder, className, includeInactive = false, excludeId = null }) {
     const [showSuggestions, setShowSuggestions] = useState(false)
     const [position, setPosition] = useState(null)
     const containerRef = useRef(null)
@@ -49,7 +49,7 @@ export default function MemberAutocomplete({ value, onChange, onSelectMember, pl
 
     const query = value.trim().toLowerCase()
     const suggestions = query.length > 0
-        ? getMembers().filter(m => m.is_active && matchesSearch(query, m.full_name)).slice(0, 20)
+        ? getMembers().filter(m => (includeInactive || m.is_active) && m.id !== excludeId && matchesSearch(query, m.full_name)).slice(0, 20)
         : []
 
     const handleInputChange = (e) => {
